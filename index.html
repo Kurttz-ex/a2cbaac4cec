@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ambiente</title>
+<style>
+  html,body{margin:0;height:100%;background:#03040c;overflow:hidden;font-family:system-ui,sans-serif;color:#f5d98a}
+  #fondo{position:fixed;inset:0;width:100%;height:100%;display:none}
+  #marco{position:fixed;inset:0;transition:all .6s ease}
+  #marco iframe,#player{width:100%;height:100%;border:0;display:block}
+  body.ambiente #fondo{display:block}
+  body.ambiente #marco{inset:auto 3% 5% auto;width:34%;height:34%;border-radius:14px;overflow:hidden;
+     box-shadow:0 0 40px rgba(255,190,80,.35);border:1px solid rgba(255,200,110,.4)}
+  #inicio{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+     background:radial-gradient(circle,#101a3a,#03040c 70%);z-index:10;cursor:pointer;text-align:center}
+  #inicio .b{font-size:2.4rem;padding:.6em 1.4em;border:2px solid #f5d98a;border-radius:60px;margin-top:.8em}
+  #inicio p{opacity:.7;margin:.3em}
+  #botones{position:fixed;top:10px;right:10px;z-index:5;display:flex;gap:8px;opacity:0;transition:opacity .4s}
+  body.toque #botones{opacity:1}
+  #botones button{font-size:1.1rem;padding:.55em .9em;border-radius:30px;border:1px solid #f5d98a55;
+     background:#0b1026cc;color:#f5d98a}
+  #estado{position:fixed;left:12px;bottom:8px;font-size:.8rem;opacity:.45;z-index:5}
+</style>
+</head>
+<body>
+<canvas id="fondo"></canvas>
+<div id="marco"><div id="player"></div></div>
+<div id="botones">
+  <button id="bModo">Cambiar vista</button>
+  <button id="bSig">Siguiente</button>
+  <button id="bPausa">Pausar</button>
+</div>
+<div id="estado"></div>
+<div id="inicio">
+  <div style="font-size:3rem">✦</div>
+  <div class="b">Toca para iniciar</div>
+  <p>La playlist se repite sola y se reanuda si se detiene.</p>
+</div>
+
+<script>
+const PLAYLIST = "PL88cUO4oS8U0RnehJIt-ev9afV1eqkufH";
+const ALEATORIO = true;          // cambia a false para orden normal
+let player, listo = false, pausaManual = false;
+const $ = id => document.getElementById(id);
+const estado = t => $("estado").textContent = t;
+
+// vista guardada (pantalla completa / ambiente)
+let modo = "ambiente";
+try { modo = localStorage.getItem("modo") || "ambiente"; } catch(e){}
+document.body.classList.toggle("ambiente", modo === "ambiente");
+
+// --- YouTube IFrame API ---
+const s = document.createElement("script");
+s.src = "https://www.youtube.com/iframe_api";
+document.head.appendChild(s);
+
+function onYouTubeIframeAPIReady(){
+  player = new YT.Player("player", {
+    playerVars: { listType:"playlist", list:PLAYLIST, autoplay:1, loop:1, controls:1,
+                  rel:0, modestbranding:1, playsinline:1, iv_load_policy:3 },
+    events: {
+      onReady: () => { listo = true; if (ALEATORIO) player.setShuffle(true); estado("Listo"); },
+      onStateChange: e => {
+        if (e.data === YT.PlayerState.PLAYING) { pausaManual = false; estado("Reproduciendo"); }
+        if (e.data === YT.PlayerState.ENDED) { reanudar(); }
+      },
+      onError: () => { estado("Video no disponible, saltando…"); setTimeout(() => player.nextVideo(), 1500); }
+    }
+  });
+}
+
+function reanudar(){
+  if (!listo || pausaManual) return;
+  const st = player.getPlayerState();
+  if (st === YT.PlayerState.ENDED) {
+    const lista = player.getPlaylist() || [];
+    const i = player.getPlaylistIndex();
+    if (lista.length && i >= lista.length - 1) player.playVideoAt(0); else player.nextVideo();
+  } else if (st !== YT.PlayerState.PLAYING && st !== YT.PlayerState.BUFFERING) {
+    player.playVideo();
+  }
+}
+// vigilante: cada 15 s revisa que siga sonando
+setInterval(() => { reanudar(); pedirPantallaEncendida(); }, 15000);
+
+// --- inicio con un toque (el navegador exige tocar para que suene) ---
+$("inicio").addEventListener("click", () => {
+  $("inicio").style.display = "none";
+  if (listo) { player.unMute(); player.setVolume(100); player.playVideo(); }
+  pedirPantallaEncendida();
+});
+
+// --- botones (aparecen al tocar la pantalla) ---
+let t;
+document.addEventListener("pointerdown", () => {
+  document.body.classList.add("toque"); clearTimeout(t);
+  t = setTimeout(() => document.body.classList.remove("toque"), 5000);
+});
+$("bModo").onclick = () => {
+  modo = modo === "ambiente" ? "completa" : "ambiente";
+  document.body.classList.toggle("ambiente", modo === "ambiente");
+  try { localStorage.setItem("modo", modo); } catch(e){}
+};
+$("bSig").onclick = () => listo && player.nextVideo();
+$("bPausa").onclick = () => {
+  if (!listo) return;
+  if (player.getPlayerState() === YT.PlayerState.PLAYING) { pausaManual = true; player.pauseVideo(); $("bPausa").textContent = "Reanudar"; }
+  else { pausaManual = false; player.playVideo(); $("bPausa").textContent = "Pausar"; }
+};
+
+// --- mantener pantalla encendida si el navegador lo permite ---
+let wl = null;
+async function pedirPantallaEncendida(){
+  try { if ("wakeLock" in navigator && !wl) { wl = await navigator.wakeLock.request("screen"); wl.onrelease = () => wl = null; } } catch(e){}
+}
+
+// --- fondo animado: flor de la vida + estrellas ---
+const c = $("fondo"), g = c.getContext("2d");
+let W, H, estrellas = [];
+function medir(){
+  W = c.width = innerWidth * devicePixelRatio; H = c.height = innerHeight * devicePixelRatio;
+  estrellas = Array.from({length: 260}, () => ({x:Math.random()*W, y:Math.random()*H, r:Math.random()*1.6+.3, f:Math.random()*6}));
+}
+addEventListener("resize", medir); medir();
+function dibujar(t){
+  requestAnimationFrame(dibujar);
+  if (modo !== "ambiente") return;
+  t /= 1000;
+  const grad = g.createRadialGradient(W*.4, H*.45, 0, W*.4, H*.45, Math.max(W,H)*.8);
+  grad.addColorStop(0, "#17265a"); grad.addColorStop(1, "#02030a");
+  g.fillStyle = grad; g.fillRect(0,0,W,H);
+  for (const e of estrellas){
+    g.globalAlpha = .35 + .65*Math.abs(Math.sin(t*.8 + e.f));
+    g.fillStyle = "#ffe7a8"; g.beginPath(); g.arc(e.x, e.y, e.r*devicePixelRatio, 0, 7); g.fill();
+  }
+  g.globalAlpha = 1;
+  const cx = W*.4, cy = H*.47, R = Math.min(W,H)*.13, rot = t*.05;
+  g.save(); g.translate(cx, cy); g.rotate(rot);
+  g.shadowColor = "#ffc35a"; g.shadowBlur = 18*devicePixelRatio;
+  g.strokeStyle = `rgba(255,205,110,${.75 + .25*Math.sin(t*1.3)})`; g.lineWidth = 1.6*devicePixelRatio;
+  const centros = [[0,0]];
+  for (let k=0;k<6;k++){ const a=k*Math.PI/3; centros.push([R*Math.cos(a), R*Math.sin(a)]);
+    for (let j=0;j<2;j++){ const b=a + j*Math.PI/3; centros.push([R*Math.cos(a)+R*Math.cos(b), R*Math.sin(a)+R*Math.sin(b)]); } }
+  const vistos = new Set();
+  for (const [x,y] of centros){ const key = Math.round(x)+","+Math.round(y); if (vistos.has(key)) continue; vistos.add(key);
+    g.beginPath(); g.arc(x, y, R, 0, 7); g.stroke(); }
+  g.beginPath(); g.arc(0,0,R*3,0,7); g.lineWidth = 2.4*devicePixelRatio; g.stroke();
+  const brillo = g.createRadialGradient(0,0,0,0,0,R*1.2);
+  brillo.addColorStop(0, `rgba(255,230,150,${.55+.2*Math.sin(t*2)})`); brillo.addColorStop(1, "rgba(255,200,90,0)");
+  g.fillStyle = brillo; g.beginPath(); g.arc(0,0,R*1.2,0,7); g.fill();
+  g.restore();
+}
+requestAnimationFrame(dibujar);
+</script>
+</body>
+</html>
