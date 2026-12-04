@@ -22,7 +22,9 @@
   body.toque #botones{opacity:1}
   #botones button{font-size:1.1rem;padding:.55em .9em;border-radius:30px;border:1px solid #f5d98a55;
      background:#0b1026cc;color:#f5d98a}
-  #estado{position:fixed;left:12px;bottom:8px;font-size:.8rem;opacity:.45;z-index:5}
+  #aviso{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:#03040ccc;z-index:8;text-align:center;padding:2em}
+  #aviso a{color:#03040c;background:#f5d98a;padding:.7em 1.4em;border-radius:40px;text-decoration:none;font-size:1.3rem;margin-top:1em}
+  #estado{position:fixed;left:12px;bottom:8px;font-size:.9rem;opacity:.6;z-index:5}
 </style>
 </head>
 <body>
@@ -34,6 +36,11 @@
   <button id="bPausa">Pausar</button>
 </div>
 <div id="estado"></div>
+<div id="aviso">
+  <p style="font-size:1.4rem">YouTube no deja reproducir ningún video de la playlist aquí.</p>
+  <p id="avisoDet" style="opacity:.7"></p>
+  <a id="abrirYT" href="#">Abrir la playlist en YouTube</a>
+</div>
 <div id="inicio">
   <div style="font-size:3rem">✦</div>
   <div class="b">Toca para iniciar</div>
@@ -43,7 +50,7 @@
 <script>
 const PLAYLIST = "PL88cUO4oS8U0RnehJIt-ev9afV1eqkufH";
 const ALEATORIO = true;          // cambia a false para orden normal
-let player, listo = false, pausaManual = false;
+let player, listo = false, pausaManual = false, errores = 0;
 const $ = id => document.getElementById(id);
 const estado = t => $("estado").textContent = t;
 
@@ -64,10 +71,19 @@ function onYouTubeIframeAPIReady(){
     events: {
       onReady: () => { listo = true; if (ALEATORIO) player.setShuffle(true); estado("Listo"); },
       onStateChange: e => {
-        if (e.data === YT.PlayerState.PLAYING) { pausaManual = false; estado("Reproduciendo"); }
+        if (e.data === YT.PlayerState.PLAYING) { pausaManual = false; errores = 0; estado("Reproduciendo"); }
         if (e.data === YT.PlayerState.ENDED) { reanudar(); }
       },
-      onError: () => { estado("Video no disponible, saltando…"); setTimeout(() => player.nextVideo(), 1500); }
+      onError: e => {
+        errores++;
+        const total = (player.getPlaylist() || []).length || 1;
+        const motivo = {2:"enlace inválido",5:"el navegador no lo soporta",100:"privado o borrado",
+                        101:"el dueño no permite insertarlo",150:"el dueño no permite insertarlo",
+                        153:"falta permiso del sitio"}[e.data] || "desconocido";
+        estado(`Video ${player.getPlaylistIndex()+1}: no disponible (código ${e.data}: ${motivo}). Saltando…`);
+        if (errores >= total) { $("avisoDet").textContent = `Último código: ${e.data} (${motivo})`; $("aviso").style.display = "flex"; return; }
+        setTimeout(() => player.nextVideo(), 1500);
+      }
     }
   });
 }
@@ -92,6 +108,8 @@ $("inicio").addEventListener("click", () => {
   if (listo) { player.unMute(); player.setVolume(100); player.playVideo(); }
   pedirPantallaEncendida();
 });
+
+$("abrirYT").href = "https://www.youtube.com/playlist?list=" + PLAYLIST;
 
 // --- botones (aparecen al tocar la pantalla) ---
 let t;
