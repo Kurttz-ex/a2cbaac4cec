@@ -37,9 +37,8 @@
 </div>
 <div id="estado"></div>
 <div id="aviso">
-  <p style="font-size:1.4rem">YouTube no deja reproducir ningún video de la playlist aquí.</p>
-  <p id="avisoDet" style="opacity:.7"></p>
-  <a id="abrirYT" href="#">Abrir la playlist en YouTube</a>
+  <p style="font-size:1.4rem">Abriendo tu playlist en YouTube…</p>
+  <a id="abrirYT" href="#">Abrir ahora</a>
 </div>
 <div id="inicio">
   <div style="font-size:3rem">✦</div>
@@ -49,6 +48,7 @@
 
 <script>
 const PLAYLIST = "PL88cUO4oS8U0RnehJIt-ev9afV1eqkufH";
+const URL_YT = "https://www.youtube.com/watch?list=" + PLAYLIST + "&index=1";
 const ALEATORIO = true;          // cambia a false para orden normal
 let player, listo = false, pausaManual = false, errores = 0;
 const $ = id => document.getElementById(id);
@@ -81,7 +81,7 @@ function onYouTubeIframeAPIReady(){
                         101:"el dueño no permite insertarlo",150:"el dueño no permite insertarlo",
                         153:"falta permiso del sitio"}[e.data] || "desconocido";
         estado(`Video ${player.getPlaylistIndex()+1}: no disponible (código ${e.data}: ${motivo}). Saltando…`);
-        if (errores >= total) { $("avisoDet").textContent = `Último código: ${e.data} (${motivo})`; $("aviso").style.display = "flex"; return; }
+        if (errores >= total) { $("aviso").style.display = "flex"; setTimeout(() => location.href = URL_YT, 3000); return; }
         setTimeout(() => player.nextVideo(), 1500);
       }
     }
@@ -109,7 +109,7 @@ $("inicio").addEventListener("click", () => {
   pedirPantallaEncendida();
 });
 
-$("abrirYT").href = "https://www.youtube.com/playlist?list=" + PLAYLIST;
+$("abrirYT").href = URL_YT;
 
 // --- botones (aparecen al tocar la pantalla) ---
 let t;
